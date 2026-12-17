@@ -12,6 +12,40 @@
 {%- liquid
   assign reviews = section.blocks | where: 'type', 'review'
   assign featured = reviews.first
+
+  # Live data from the reviews app (Loox). On a product page this reads that
+  # product, and elsewhere the product picked in the section settings.
+  assign review_product = product
+  if section.settings.review_product != blank
+    assign review_product = section.settings.review_product
+  endif
+
+  assign rating_score = section.settings.rating_score
+  assign rating_count = section.settings.rating_count
+  if review_product.metafields.reviews.rating.value != blank
+    assign rating_score = review_product.metafields.reviews.rating.value.rating | round: 1
+  endif
+  if review_product.metafields.reviews.rating_count.value != blank
+    assign rating_count = review_product.metafields.reviews.rating_count.value | append: ' Reviews'
+  endif
+
+  assign app_reviews = review_product.metafields.loox.review_feed.value.reviews
+  assign use_app = false
+  if section.settings.source == 'app' and app_reviews.size > 0
+    assign use_app = true
+  endif
+  assign app_featured = nil
+  if use_app
+    for r in app_reviews
+      if r.media.first.t == 'photo' and r.review.size > 60
+        assign app_featured = r
+        break
+      endif
+    endfor
+    if app_featured == nil
+      assign app_featured = app_reviews.first
+    endif
+  endif
 -%}
 <section id="{{ section.settings.anchor_id }}" class="pz-reviews pz-reviews-{{ section.id }}">
   {% style %}
@@ -160,19 +194,62 @@
       {% if section.settings.heading != blank %}<h2>{{ section.settings.heading }}</h2>{% endif %}
       {% if section.settings.show_rating %}
         <div class="pz-rating">
-          {% if section.settings.rating_score != blank %}
+          {% if rating_score != blank %}
             <div class="pz-rating-score">
-              {{ section.settings.rating_score }}<span class="pz-rating-out"> / {{ section.settings.rating_out_of }}</span>
+              {{ rating_score }}<span class="pz-rating-out"> / {{ section.settings.rating_out_of }}</span>
             </div>
           {% endif %}
           <div class="pz-rating-stars" aria-hidden="true">★★★★★</div>
-          {% if section.settings.rating_count != blank %}
-            <div class="pz-rating-count">{{ section.settings.rating_count }}</div>
+          {% if rating_count != blank %}
+            <div class="pz-rating-count">{{ rating_count }}</div>
           {% endif %}
         </div>
       {% endif %}
     </div>
 
+    {% if use_app %}
+      {%- assign fr = app_featured -%}
+      {%- assign fr_photo = nil -%}
+      {%- for m in fr.media -%}{%- if m.t == 'photo' -%}{%- assign fr_photo = m -%}{%- break -%}{%- endif -%}{%- endfor -%}
+      <article class="pz-review-featured{% if fr_photo %} has-photo{% endif %}">
+        {% if fr_photo %}
+          <div class="pz-featured-photo">
+            <img src="https:{{ fr_photo.src }}" alt="{{ fr_photo.alt | escape }}" loading="lazy" width="{{ fr_photo.w }}" height="{{ fr_photo.h }}">
+          </div>
+        {% endif %}
+        <div class="pz-featured-body">
+          <div class="pz-stars" aria-label="{{ fr.rating }} out of 5 stars">
+            {% for i in (1..5) %}{% if i <= fr.rating %}★{% else %}☆{% endif %}{% endfor %}
+          </div>
+          <blockquote class="pz-featured-quote">{{ fr.review | strip | escape | truncate: 320 }}</blockquote>
+          <div class="pz-review-meta">
+            <span class="pz-review-name">{{ fr.author | escape }}</span>
+            {% if fr.verified %}{{ verified_mark }}{% endif %}
+            {% if fr.date != blank %}<span class="pz-review-date">{{ fr.date | date: '%-m/%-d/%Y' }}</span>{% endif %}
+          </div>
+        </div>
+      </article>
+
+      <div class="pz-review-grid">
+        {%- assign shown = 0 -%}
+        {% for r in app_reviews %}
+          {%- if r.id == fr.id or r.review.size < 40 -%}{%- continue -%}{%- endif -%}
+          {%- if shown >= section.settings.review_limit -%}{%- break -%}{%- endif -%}
+          {%- assign shown = shown | plus: 1 -%}
+          <article class="pz-review-card">
+            <div class="pz-stars" aria-label="{{ r.rating }} out of 5 stars">
+              {% for i in (1..5) %}{% if i <= r.rating %}★{% else %}☆{% endif %}{% endfor %}
+            </div>
+            <blockquote class="pz-review-quote">{{ r.review | strip | escape | truncate: 280 }}</blockquote>
+            <div class="pz-review-meta">
+              <span class="pz-review-name">{{ r.author | escape }}</span>
+              {% if r.verified %}{{ verified_mark }}{% endif %}
+              {% if r.date != blank %}<span class="pz-review-date">{{ r.date | date: '%-m/%-d/%Y' }}</span>{% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
     {% if featured %}
       <article class="pz-review-featured{% if featured.settings.photo or featured.settings.fallback_filename != blank %} has-photo{% endif %}" {{ featured.shopify_attributes }}>
         {% if featured.settings.photo %}
@@ -226,6 +303,7 @@
         </article>
       {% endfor %}
     </div>
+    {% endif %}
 
     {% if section.settings.link_text != blank and section.settings.link_url != blank %}
       <div class="pz-reviews-foot">
@@ -248,11 +326,18 @@
   "settings": [
     { "type": "text", "id": "anchor_id", "label": "Anchor id", "default": "pz-reviews" },
     { "type": "text", "id": "heading", "label": "Heading", "default": "Straight From Our Customers" },
+    { "type": "header", "content": "Review source" },
+    { "type": "select", "id": "source", "label": "Reviews shown", "options": [
+      { "value": "app", "label": "Live from reviews app (Loox)" },
+      { "value": "manual", "label": "Hand-picked review blocks" }
+    ], "default": "app", "info": "Live mode reads the product's Loox reviews and falls back to the blocks if there are none." },
+    { "type": "product", "id": "review_product", "label": "Product to show reviews for", "info": "Leave blank on product pages to use that product." },
+    { "type": "range", "id": "review_limit", "label": "Reviews in grid (live mode)", "min": 3, "max": 12, "step": 1, "default": 6 },
     { "type": "header", "content": "Aggregate rating" },
     { "type": "checkbox", "id": "show_rating", "label": "Show aggregate rating", "default": true },
-    { "type": "text", "id": "rating_score", "label": "Score", "info": "Must match your live reviews app — this is a public claim", "default": "4.9" },
+    { "type": "text", "id": "rating_score", "label": "Score", "info": "Fallback only: the live Loox rating is used when the product has one", "default": "4.9" },
     { "type": "text", "id": "rating_out_of", "label": "Out of", "default": "5" },
-    { "type": "text", "id": "rating_count", "label": "Review count", "info": "Must match your live reviews app", "default": "2,431+ Verified Reviews" },
+    { "type": "text", "id": "rating_count", "label": "Review count", "info": "Fallback only: the live Loox review count is used when the product has one", "default": "" },
     { "type": "header", "content": "Footer" },
     { "type": "text", "id": "link_text", "label": "Link text", "info": "Only shown when a URL is set" },
     { "type": "url", "id": "link_url", "label": "Link URL" },
