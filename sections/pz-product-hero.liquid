@@ -422,12 +422,22 @@
       {% if section.settings.show_reviews_line %}
         <div class="pz-reviews-line">
           <span class="pz-stars" aria-hidden="true">★★★★★</span>
-          {% if section.settings.reviews_rating != blank %}
-            <span class="pz-reviews-rating">{{ section.settings.reviews_rating }}</span>
+          {%- liquid
+            assign hero_rating = section.settings.reviews_rating
+            assign hero_count = section.settings.reviews_count
+            if product.metafields.reviews.rating.value != blank
+              assign hero_rating = product.metafields.reviews.rating.value.rating | round: 1
+            endif
+            if product.metafields.reviews.rating_count.value != blank
+              assign hero_count = product.metafields.reviews.rating_count.value
+            endif
+          -%}
+          {% if hero_rating != blank %}
+            <span class="pz-reviews-rating">{{ hero_rating }}</span>
           {% endif %}
-          {% if section.settings.reviews_count != blank %}
+          {% if hero_count != blank %}
             <span class="pz-reviews-divider" aria-hidden="true">|</span>
-            <span class="pz-reviews-count">{{ section.settings.reviews_count }}</span>
+            <span class="pz-reviews-count">{{ hero_count }}</span>
           {% endif %}
           <span class="pz-reviews-text">{{ section.settings.reviews_line_text }}</span>
         </div>
@@ -759,8 +769,8 @@
     { "type": "text", "id": "benefit_line", "label": "Benefit line", "info": "Comma-separated; rendered with separators", "default": "Hydration, Energy, Endurance, Focus, Anti-Cramping" },
     { "type": "header", "content": "Reviews" },
     { "type": "checkbox", "id": "show_reviews_line", "label": "Show reviews line", "default": true },
-    { "type": "text", "id": "reviews_rating", "label": "Rating", "info": "Must match your live reviews app data — this is a public claim about real customer reviews" },
-    { "type": "text", "id": "reviews_count", "label": "Review count", "info": "Must match your live reviews app data. Leave blank to hide." },
+    { "type": "text", "id": "reviews_rating", "label": "Rating (fallback)", "info": "Pulled live from your reviews app (Loox) when the product has ratings. Only used if it has none." },
+    { "type": "text", "id": "reviews_count", "label": "Review count (fallback)", "info": "Pulled live from your reviews app (Loox) when the product has ratings. Only used if it has none." },
     { "type": "text", "id": "reviews_line_text", "label": "Reviews line text", "default": "Verified Reviews" },
     { "type": "text", "id": "atc_label", "label": "Sticky bar add to cart label", "info": "Only used by the mobile sticky bar; the main button uses the theme's own 'Add to cart' translation", "default": "Add to Cart" },
     { "type": "text", "id": "guarantee_text", "label": "Guarantee text", "default": "100% money back guarantee" },
